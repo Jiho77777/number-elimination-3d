@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>숫자 탈락 3D - Number Elimination</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { overflow: hidden; background: #0a0a12; font-family: 'Segoe UI', system-ui, sans-serif; color: #fff; }
+    #game-container { width: 100vw; height: 100vh; position: relative; }
+    canvas { display: block; }
+
+    /* Lobby */
+    #lobby {
+      position: absolute; inset: 0; z-index: 100;
+      background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      transition: opacity 0.4s;
+    }
+    #lobby.hidden { opacity: 0; pointer-events: none; }
+    #lobby h1 {
+      font-size: 3.2rem; margin-bottom: 0.3rem;
+      background: linear-gradient(90deg, #ff6b6b, #feca57, #48dbfb);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      text-shadow: 0 0 30px rgba(255,107,107,0.4);
+    }
+    #lobby .subtitle { color: #aaa; margin-bottom: 2rem; font-size: 1.1rem; }
+    .map-grid {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px;
+      max-width: 700px; margin-bottom: 2rem;
+    }
+    .map-btn {
+      padding: 14px 10px; border: 2px solid #444; border-radius: 12px;
+      background: rgba(255,255,255,0.05); color: #ddd; cursor: pointer;
+      font-size: 0.95rem; transition: all 0.2s; text-align: center;
+    }
+    .map-btn:hover { border-color: #48dbfb; background: rgba(72,219,251,0.15); transform: translateY(-2px); }
+    .map-btn.selected { border-color: #feca57; background: rgba(254,202,87,0.2); color: #feca57; box-shadow: 0 0 15px rgba(254,202,87,0.3); }
+    #start-btn {
+      padding: 16px 60px; font-size: 1.3rem; font-weight: bold;
+      border: none; border-radius: 50px; cursor: pointer;
+      background: linear-gradient(90deg, #ff6b6b, #ee5a24);
+      color: white; box-shadow: 0 8px 25px rgba(238,90,36,0.4);
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    #start-btn:hover { transform: scale(1.05); box-shadow: 0 12px 30px rgba(238,90,36,0.55); }
+    #start-btn:active { transform: scale(0.98); }
+
+    /* HUD */
+    #hud {
+      position: absolute; top: 0; left: 0; right: 0; z-index: 50;
+      pointer-events: none; display: none;
+    }
+    #hud.visible { display: block; }
+    .top-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 16px 24px; background: linear-gradient(to bottom, rgba(0,0,0,0.7), transparent);
+    }
+    .stat { font-size: 1.1rem; }
+    .stat span { color: #feca57; font-weight: bold; }
+    #alive-count { color: #48dbfb; }
+    #map-name { color: #a29bfe; }
+    #message {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      font-size: 2.5rem; font-weight: bold; text-align: center;
+      text-shadow: 0 0 20px rgba(0,0,0,0.8); opacity: 0;
+      transition: opacity 0.3s; pointer-events: none;
+    }
+    #message.show { opacity: 1; }
+    #controls-hint {
+      position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: rgba(0,0,0,0.6); padding: 10px 20px; border-radius: 20px;
+      font-size: 0.9rem; color: #ccc;
+    }
+    #back-lobby {
+      position: absolute; top: 16px; right: 24px;
+      padding: 8px 18px; background: rgba(255,255,255,0.1);
+      border: 1px solid #555; border-radius: 8px; color: #ddd;
+      cursor: pointer; pointer-events: auto; font-size: 0.9rem;
+    }
+    #back-lobby:hover { background: rgba(255,255,255,0.2); }
+
+    /* Labels */
+    .health-label {
+      color: #fff;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      font-weight: 700;
+      font-size: 18px;
+      padding: 4px 10px;
+      background: rgba(0, 0, 0, 0.75);
+      border-radius: 10px;
+      border: 2px solid #ff6b6b;
+      text-align: center;
+      min-width: 36px;
+      pointer-events: none;
+      user-select: none;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+    }
+    .health-label.player { border-color: #48dbfb; background: rgba(0,40,80,0.85); }
+    .health-label.dead { border-color: #555; color: #888; opacity: 0.5; }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <!-- Lobby -->
+    <div id="lobby">
+      <h1>숫자 탈락 3D</h1>
+      <p class="subtitle">머리를 클릭해서 숫자를 줄이고 0이 되면 탈락!</p>
+      <div class="map-grid" id="map-grid"></div>
+      <button id="start-btn">게임 시작</button>
+    </div>
+
+    <!-- HUD -->
+    <div id="hud">
+      <div class="top-bar">
+        <div class="stat">남은 인원: <span id="alive-count">0</span></div>
+        <div class="stat">맵: <span id="map-name">-</span></div>
+        <div class="stat">내 숫자: <span id="my-health">10</span></div>
+      </div>
+      <button id="back-lobby">로비로</button>
+      <div id="message"></div>
+      <div id="controls-hint">WASD 이동 · 마우스 왼쪽 클릭으로 공격 · 마우스 오른쪽 드래그 카메라</div>
+    </div>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+    // ==================== 설정 ====================
+    const MAPS = [
+      { name: "초원 평원", ground: 0x3d9e3d, sky: 0x87ceeb, obstacles: "trees", fog: 0x87ceeb },
+      { name: "사막 요새", ground: 0xc2a15a, sky: 0xffd89b, obstacles: "rocks", fog: 0xffd89b },
+      { name: "눈 덮인 산", ground: 0xe8f0f5, sky: 0xb0c4de, obstacles: "snow", fog: 0xb0c4de },
+      { name: "화산 지대", ground: 0x4a2c2a, sky: 0xff4500, obstacles: "lava", fog: 0x331100 },
+      { name: "밤의 도시", ground: 0x2c3e50, sky: 0x0a0a2e, obstacles: "buildings", fog: 0x0a0a2e },
+      { name: "정글 유적", ground: 0x1a4d2e, sky: 0x2ecc71, obstacles: "ruins", fog: 0x1a4d2e },
+      { name: "빙하 동굴", ground: 0xa8d8ea, sky: 0x4a90a4, obstacles: "ice", fog: 0x4a90a4 },
+      { name: "우주 기지", ground: 0x1a1a2e, sky: 0x000011, obstacles: "tech", fog: 0x000011 },
+      { name: "해변 섬", ground: 0xf4d03f, sky: 0x3498db, obstacles: "palm", fog: 0x3498db },
+      { name: "고대 신전", ground: 0x8b7355, sky: 0xd4a574, obstacles: "columns", fog: 0xd4a574 }
+    ];
+
+    let selectedMap = 0;
+    let scene, camera, renderer, labelRenderer, controls;
+    let player, enemies = [];
+    let raycaster, mouse;
+    let gameActive = false;
+    let keys = {};
+    let clock = new THREE.Clock();
+    let playerHealth = 15;
+    let aliveCount = 0;
+
+    // ==================== 로비 ====================
+    const mapGrid = document.getElementById('map-grid');
+    MAPS.forEach((m, i) => {
+      const btn = document.createElement('button');
+      btn.className = 'map-btn' + (i === 0 ? ' selected' : '');
+      btn.textContent = `${i + 1}. ${m.name}`;
+      btn.onclick = () => {
+        document.querySelectorAll('.map-btn').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        selectedMap = i;
+      };
+      mapGrid.appendChild(btn);
+    });
+
+    document.getElementById('start-btn').onclick = () => startGame();
+    document.getElementById('back-lobby').onclick = () => returnToLobby();
+
+    // ==================== 게임 시작 ====================
+    function startGame() {
+      document.getElementById('lobby').classList.add('hidden');
+      document.getElementById('hud').classList.add('visible');
+      initThree();
+      loadMap(selectedMap);
+      spawnPlayers();
+      gameActive = true;
+      animate();
+    }
+
+    function returnToLobby() {
+      gameActive = false;
+      // cleanup
+      if (renderer) {
+        renderer.domElement.remove();
+        labelRenderer.domElement.remove();
+      }
+      enemies = [];
+      document.getElementById('lobby').classList.remove('hidden');
+      document.getElementById('hud').classList.remove('visible');
+      document.getElementById('message').classList.remove('show');
+    }
+
+    // ==================== Three.js 초기화 ====================
+    function initThree() {
+      const container = document.getElementById('game-container');
+
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 500);
+      camera.position.set(0, 18, 28);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      labelRenderer = new CSS2DRenderer();
+      labelRenderer.setSize(window.innerWidth, window.innerHeight);
+      labelRenderer.domElement.style.position = 'absolute';
+      labelRenderer.domElement.style.top = '0';
+      labelRenderer.domElement.style.pointerEvents = 'none';
+      container.appendChild(labelRenderer.domElement);
+
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.08;
+      controls.maxPolarAngle = Math.PI / 2.1;
+      controls.minDistance = 8;
+      controls.maxDistance = 60;
+      controls.target.set(0, 1, 0);
+
+      // Lights
+      const ambient = new THREE.AmbientLight(0xffffff, 0.55);
+      scene.add(ambient);
+      const dir = new THREE.DirectionalLight(0xffffff, 0.9);
+      dir.position.set(30, 50, 20);
+      dir.castShadow = true;
+      dir.shadow.mapSize.set(2048, 2048);
+      dir.shadow.camera.near = 1;
+      dir.shadow.camera.far = 120;
+      dir.shadow.camera.left = -40;
+      dir.shadow.camera.right = 40;
+      dir.shadow.camera.top = 40;
+      dir.shadow.camera.bottom = -40;
+      scene.add(dir);
+
+      // Hemisphere for nicer ambient
+      const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.35);
+      scene.add(hemi);
+
+      raycaster = new THREE.Raycaster();
+      mouse = new THREE.Vector2();
+
+      window.addEventListener('resize', onResize);
+      window.addEventListener('keydown', e => keys[e.code] = true);
+      window.addEventListener('keyup', e => keys[e.code] = false);
+      renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    }
+
+    function onResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      labelRenderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    // ==================== 맵 로드 ====================
+    function loadMap(index) {
+      // Clear previous map objects (keep lights)
+      const toRemove = [];
+      scene.traverse(obj => {
+        if (obj.userData.isMap || obj.userData.isPlayer || obj.userData.isEnemy) toRemove.push(obj);
+      });
+      toRemove.forEach(o => {
+        if (o.parent) o.parent.remove(o);
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) {
+          if (Array.isArray(o.material)) o.material.forEach(m => m.dispose());
+          else o.material.dispose();
+        }
+      });
+
+      const map = MAPS[index];
+      document.getElementById('map-name').textContent = map.name;
+      scene.background = new THREE.Color(map.sky);
+      scene.fog = new THREE.Fog(map.fog, 40, 120);
+
+      // Ground
+      const groundGeo = new THREE.CircleGeometry(45, 64);
+      const groundMat = new THREE.MeshStandardMaterial({ color: map.ground, roughness: 0.85, metalness: 0.05 });
+      const ground = new THREE.Mesh(groundGeo, groundMat);
+      ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
+      ground.userData.isMap = true;
+      scene.add(ground);
+
+      // Border ring
+      const ringGeo = new THREE.RingGeometry(44.5, 46, 64);
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.25 });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.05;
+      ring.userData.isMap = true;
+      scene.add(ring);
+
+      // Obstacles
+      addObstacles(map.obstacles, map.ground);
+    }
+
+    function addObstacles(type, groundColor) {
+      const count = 12 + Math.floor(Math.random() * 8);
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const radius = 8 + Math.random() * 30;
+        const x = Math.cos(angle) * radius;
+        const z = Math.sin(angle) * radius;
+
+        let mesh;
+        if (type === 'trees') {
+          const trunk = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.3, 0.4, 2.5, 8),
+            new THREE.MeshStandardMaterial({ color: 0x5d4037 })
+          );
+          trunk.position.y = 1.25;
+          const leaves = new THREE.Mesh(
+            new THREE.ConeGeometry(1.8, 3.5, 8),
+            new THREE.MeshStandardMaterial({ color: 0x2e7d32 })
+          );
+          leaves.position.y = 3.5;
+          mesh = new THREE.Group();
+          mesh.add(trunk);
+          mesh.add(leaves);
+        } else if (type === 'rocks' || type === 'snow' || type === 'ice') {
+          const h = 1 + Math.random() * 2.5;
+          mesh = new THREE.Mesh(
+            new THREE.DodecahedronGeometry(0.8 + Math.random() * 1.2, 0),
+            new THREE.MeshStandardMaterial({
+              color: type === 'snow' || type === 'ice' ? 0xd0e8f0 : 0x6d6d6d,
+              roughness: 0.9
+            })
+          );
+          mesh.position.y = h * 0.4;
+          mesh.scale.y = h / 1.5;
+        } else if (type === 'lava') {
+          mesh = new THREE.Mesh(
+            new THREE.CylinderGeometry(1.2, 1.5, 0.4, 12),
+            new THREE.MeshStandardMaterial({ color: 0xff4500, emissive: 0xff2200, emissiveIntensity: 0.6 })
+          );
+          mesh.position.y = 0.2;
+        } else if (type === 'buildings' || type === 'tech') {
+          const h = 2 + Math.random() * 5;
+          mesh = new THREE.Mesh(
+            new THREE.BoxGeometry(1.5 + Math.random(), h, 1.5 + Math.random()),
+            new THREE.MeshStandardMaterial({
+              color: type === 'tech' ? 0x00bcd4 : 0x455a64,
+              metalness: type === 'tech' ? 0.7 : 0.2,
+              roughness: 0.4
+            })
+          );
+          mesh.position.y = h / 2;
+        } else if (type === 'ruins' || type === 'columns') {
+          mesh = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.5, 0.6, 3 + Math.random() * 2, 12),
+            new THREE.MeshStandardMaterial({ color: 0xa1887f })
+          );
+          mesh.position.y = 2;
+        } else if (type === 'palm') {
+          const trunk = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.2, 0.3, 4, 6),
+            new THREE.MeshStandardMaterial({ color: 0x8d6e63 })
+          );
+          trunk.position.y = 2;
+          trunk.rotation.z = (Math.random() - 0.5) * 0.3;
+          const top = new THREE.Mesh(
+            new THREE.SphereGeometry(1.2, 8, 6),
+            new THREE.MeshStandardMaterial({ color: 0x388e3c })
+          );
+          top.position.y = 4.2;
+          mesh = new THREE.Group();
+          mesh.add(trunk);
+          mesh.add(top);
+        } else {
+          mesh = new THREE.Mesh(
+            new THREE.BoxGeometry(1.5, 1.5, 1.5),
+            new THREE.MeshStandardMaterial({ color: 0x777777 })
+          );
+          mesh.position.y = 0.75;
+        }
+
+        mesh.position.x = x;
+        mesh.position.z = z;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.userData.isMap = true;
+        mesh.userData.isObstacle = true;
+        scene.add(mesh);
+      }
+    }
+
+    // ==================== 캐릭터 생성 ====================
+    function createCharacter(color, isPlayer = false) {
+      const group = new THREE.Group();
+
+      // Body
+      const body = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.55, 1.1, 6, 12),
+        new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.1 })
+      );
+      body.position.y = 1.35;
+      body.castShadow = true;
+      group.add(body);
+
+      // Head
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(0.42, 16, 12),
+        new THREE.MeshStandardMaterial({ color: isPlayer ? 0xffdbac : 0xffcc99, roughness: 0.5 })
+      );
+      head.position.y = 2.35;
+      head.castShadow = true;
+      group.add(head);
+
+      // Eyes
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x222222 });
+      const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), eyeMat);
+      leftEye.position.set(-0.15, 2.4, 0.35);
+      const rightEye = leftEye.clone();
+      rightEye.position.x = 0.15;
+      group.add(leftEye);
+      group.add(rightEye);
+
+      // Label
+      const div = document.createElement('div');
+      div.className = 'health-label' + (isPlayer ? ' player' : '');
+      const health = isPlayer ? playerHealth : (5 + Math.floor(Math.random() * 11)); // 5~15
+      div.textContent = health;
+      const label = new CSS2DObject(div);
+      label.position.set(0, 3.1, 0);
+      group.add(label);
+
+      group.userData = {
+        isPlayer,
+        isEnemy: !isPlayer,
+        health,
+        maxHealth: health,
+        label,
+        labelDiv: div,
+        speed: isPlayer ? 8 : 3.5 + Math.random() * 2,
+        velocity: new THREE.Vector3(),
+        targetDir: new THREE.Vector3(),
+        changeDirTimer: 0,
+        alive: true
+      };
+
+      return group;
+    }
+
+    function spawnPlayers() {
+      // Player
+      player = createCharacter(0x48dbfb, true);
+      player.position.set(0, 0, 8);
+      scene.add(player);
+
+      // Enemies
+      enemies = [];
+      const enemyCount = 10;
+      const colors = [0xff6b6b, 0xfeca57, 0x1dd1a1, 0x5f27cd, 0xff9ff3, 0x54a0ff, 0xff9f43, 0x00d2d3, 0xc8d6e5, 0xee5253];
+      for (let i = 0; i < enemyCount; i++) {
+        const e = createCharacter(colors[i % colors.length], false);
+        const angle = (i / enemyCount) * Math.PI * 2 + Math.random() * 0.3;
+        const r = 12 + Math.random() * 18;
+        e.position.set(Math.cos(angle) * r, 0, Math.sin(angle) * r);
+        scene.add(e);
+        enemies.push(e);
+      }
+
+      updateAliveCount();
+      document.getElementById('my-health').textContent = playerHealth;
+    }
+
+    function updateAliveCount() {
+      aliveCount = enemies.filter(e => e.userData.alive).length + (player.userData.alive ? 1 : 0);
+      document.getElementById('alive-count').textContent = aliveCount;
+    }
+
+    // ==================== 입력 & 공격 ====================
+    function onPointerDown(event) {
+      if (!gameActive || event.button !== 0) return; // left click only
+
+      mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+      raycaster.setFromCamera(mouse, camera);
+
+      const targets = enemies.filter(e => e.userData.alive);
+      const intersects = raycaster.intersectObjects(targets, true);
+
+      if (intersects.length > 0) {
+        // Find the character group
+        let obj = intersects[0].object;
+        while (obj && !obj.userData.isEnemy) obj = obj.parent;
+        if (obj && obj.userData.alive) {
+          damageCharacter(obj);
+        }
+      }
+    }
+
+    function damageCharacter(char) {
+      if (!char.userData.alive) return;
+      char.userData.health -= 1;
+      char.userData.labelDiv.textContent = char.userData.health;
+
+      // Flash effect
+      const body = char.children[0];
+      if (body && body.material) {
+        const orig = body.material.color.getHex();
+        body.material.emissive = new THREE.Color(0xffffff);
+        body.material.emissiveIntensity = 0.8;
+        setTimeout(() => {
+          if (body.material) {
+            body.material.emissiveIntensity = 0;
+          }
+        }, 120);
+      }
+
+      // Knockback
+      const dir = new THREE.Vector3().subVectors(char.position, player.position).normalize();
+      char.position.add(dir.multiplyScalar(0.6));
+
+      if (char.userData.health <= 0) {
+        eliminate(char);
+      }
+    }
+
+    function eliminate(char) {
+      char.userData.alive = false;
+      char.userData.labelDiv.classList.add('dead');
+      char.userData.labelDiv.textContent = '탈락';
+
+      // Sink & fade
+      const startY = char.position.y;
+      const duration = 800;
+      const start = performance.now();
+      function sink(now) {
+        const t = Math.min(1, (now - start) / duration);
+        char.position.y = startY - t * 2.5;
+        char.scale.setScalar(1 - t * 0.5);
+        if (t < 1) requestAnimationFrame(sink);
+        else {
+          scene.remove(char);
+          // remove label DOM
+          if (char.userData.labelDiv.parentNode) {
+            char.userData.labelDiv.parentNode.removeChild(char.userData.labelDiv);
+          }
+        }
+      }
+      requestAnimationFrame(sink);
+
+      updateAliveCount();
+
+      // Check win
+      if (enemies.every(e => !e.userData.alive)) {
+        showMessage('🎉 승리! 모든 상대를 탈락시켰습니다!', 4000);
+        setTimeout(() => {
+          if (gameActive) returnToLobby();
+        }, 4500);
+      }
+    }
+
+    function showMessage(text, duration = 2500) {
+      const el = document.getElementById('message');
+      el.textContent = text;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), duration);
+    }
+
+    // ==================== 업데이트 ====================
+    function updatePlayer(dt) {
+      if (!player.userData.alive) return;
+
+      const move = new THREE.Vector3();
+      if (keys['KeyW'] || keys['ArrowUp']) move.z -= 1;
+      if (keys['KeyS'] || keys['ArrowDown']) move.z += 1;
+      if (keys['KeyA'] || keys['ArrowLeft']) move.x -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) move.x += 1;
+
+      if (move.lengthSq() > 0) {
+        move.normalize();
+        // Move relative to camera
+        const camDir = new THREE.Vector3();
+        camera.getWorldDirection(camDir);
+        camDir.y = 0;
+        camDir.normalize();
+        const right = new THREE.Vector3().crossVectors(camDir, new THREE.Vector3(0, 1, 0)).normalize();
+
+        const worldMove = new THREE.Vector3()
+          .addScaledVector(camDir, -move.z)
+          .addScaledVector(right, move.x)
+          .normalize()
+          .multiplyScalar(player.userData.speed * dt);
+
+        player.position.add(worldMove);
+
+        // Face movement
+        if (worldMove.lengthSq() > 0.001) {
+          const angle = Math.atan2(worldMove.x, worldMove.z);
+          player.rotation.y = angle;
+        }
+      }
+
+      // Boundary
+      const dist = Math.sqrt(player.position.x ** 2 + player.position.z ** 2);
+      if (dist > 42) {
+        player.position.x *= 42 / dist;
+        player.position.z *= 42 / dist;
+      }
+
+      // Camera follow lightly
+      controls.target.lerp(new THREE.Vector3(player.position.x, 1.5, player.position.z), 0.05);
+    }
+
+    function updateEnemies(dt) {
+      enemies.forEach(e => {
+        if (!e.userData.alive) return;
+
+        e.userData.changeDirTimer -= dt;
+        if (e.userData.changeDirTimer <= 0) {
+          e.userData.targetDir.set(
+            (Math.random() - 0.5) * 2,
+            0,
+            (Math.random() - 0.5) * 2
+          ).normalize();
+          e.userData.changeDirTimer = 1.5 + Math.random() * 2.5;
+        }
+
+        // Simple avoidance of player (flee a bit)
+        const toPlayer = new THREE.Vector3().subVectors(player.position, e.position);
+        if (toPlayer.length() < 6) {
+          e.userData.targetDir.copy(toPlayer).normalize().negate();
+        }
+
+        const move = e.userData.targetDir.clone().multiplyScalar(e.userData.speed * dt);
+        e.position.add(move);
+
+        // Face direction
+        if (move.lengthSq() > 0.001) {
+          e.rotation.y = Math.atan2(move.x, move.z);
+        }
+
+        // Boundary
+        const dist = Math.sqrt(e.position.x ** 2 + e.position.z ** 2);
+        if (dist > 42) {
+          e.position.x *= 42 / dist;
+          e.position.z *= 42 / dist;
+          e.userData.targetDir.negate();
+        }
+
+        // Simple collision with obstacles (very basic)
+        // (skipped for performance, optional)
+      });
+    }
+
+    // ==================== 애니메이션 루프 ====================
+    function animate() {
+      if (!gameActive) return;
+      requestAnimationFrame(animate);
+
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      updatePlayer(dt);
+      updateEnemies(dt);
+      controls.update();
+
+      renderer.render(scene, camera);
+      labelRenderer.render(scene, camera);
+    }
+
+    // Initial focus
+    window.focus();
+  </script>
+</body>
+</html>

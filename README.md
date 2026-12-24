@@ -1,2 +1,48 @@
-# number-elimination-3d
-3D Number Elimination Game - Click players to reduce the number above their head. When it reaches 0, they are eliminated. Features lobby + 10 different maps. Made with Three.js.
+# 숫자 탈락 3D (Number Elimination 3D)
+
+3D 브라우저 게임 — 머리 위 숫자를 클릭해서 줄이고, 0이 되면 탈락!
+
+## 🎮 플레이 방법
+
+1. [GitHub Pages](https://jiho77777.github.io/number-elimination-3d/) 에서 바로 플레이하거나
+2. `index.html` 파일을 브라우저로 열면 됩니다.
+
+## 조작법
+
+| 키 | 동작 |
+|---|---|
+| **WASD** / 방향키 | 이동 |
+| **마우스 왼쪽 클릭** | 상대 공격 (숫자 1 감소) |
+| **마우스 오른쪽 드래그** | 카메라 회전 |
+| **스크롤** | 줌 인/아웃 |
+
+## 특징
+
+- 로비 + **맵 10개** 선택
+- 플레이어 + 적 10명
+- 머리 위 숫자 (CSS2D 라벨)
+- 클릭으로 숫자 감소 → 0이 되면 탈락
+- Three.js로 만든 순수 웹 게임 (설치 필요 없음)
+
+## 맵 목록
+
+1. 초원 평원
+2. 사막 요새
+3. 눈 덮인 산
+4. 화산 지대
+5. 밤의 도시
+6. 정글 유적
+7. 빙하 동굴
+8. 우주 기지
+9. 해변 섬
+10. 고대 신전
+
+## 기술 스택
+
+- Three.js (r160)
+- CSS2DRenderer (머리 위 숫자 라벨)
+- OrbitControls
+- 순수 HTML/CSS/JS (빌드 도구 없음)
+
+---
+Made with ❤️ using Grok

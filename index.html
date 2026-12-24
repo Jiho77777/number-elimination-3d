@@ -112,7 +112,7 @@ function buildLobby(){
   floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;floor.userData.isMap=true;scene.add(floor);
   const plat=new THREE.Mesh(new THREE.CylinderGeometry(6,6.5,0.4,32),new THREE.MeshStandardMaterial({color:0x2c2c44}));
   plat.position.y=0.2;plat.userData.isMap=true;scene.add(plat);
-  scene.add(addFloatingLabel('숫자 탈락 3D',0,5.5,0,1.4));
+  // 로비 떠있는 글자 제거 (하단 프롬프트만 사용)
   lobbyObjects=[];
   MAPS.forEach((m,i)=>{const a=(i/MAPS.length)*Math.PI*2-Math.PI/2,r=18;lobbyObjects.push(createPortal(m.name,i,Math.cos(a)*r,Math.sin(a)*r,0x48dbfb))});
   lobbyObjects.push(createTeamZone('red',-10,0,0xff4444),createTeamZone('blue',10,0,0x4488ff));
@@ -142,7 +142,6 @@ function createPortal(name,index,x,z,color){
   base.position.y=0.15;g.add(base);
   const ring=new THREE.Mesh(new THREE.TorusGeometry(1.4,0.12,8,24),new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:0.6}));
   ring.position.y=2.2;ring.rotation.x=Math.PI/2;g.add(ring);
-  g.add(addFloatingLabel((index+1)+'. '+name,0,3.6,0,0.7));
   g.position.set(x,0,z);g.userData={type:'portal',mapIndex:index,interact:true};scene.add(g);return g;
 }
 function createTeamZone(team,x,z,color){
@@ -151,21 +150,18 @@ function createTeamZone(team,x,z,color){
   platform.position.y=0.15;g.add(platform);
   const flag=new THREE.Mesh(new THREE.BoxGeometry(0.15,3,1.2),new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:0.4}));
   flag.position.set(0,1.8,0);g.add(flag);
-  g.add(addFloatingLabel(team==='red'?'🔴 레드 팀':'🔵 블루 팀',0,4,0,0.9));
   g.position.set(x,0,z);g.userData={type:'team',team,interact:true};scene.add(g);return g;
 }
 function createModePad(text,mode,x,z,color){
   const g=new THREE.Group();
   const pad=new THREE.Mesh(new THREE.CylinderGeometry(2.2,2.4,0.25,16),new THREE.MeshStandardMaterial({color:0x1a1a2e,emissive:color,emissiveIntensity:0.3}));
   pad.position.y=0.13;g.add(pad);
-  g.add(addFloatingLabel(text,0,1.8,0,0.75));
   g.position.set(x,0,z);g.userData={type:'mode',mode,interact:true};scene.add(g);return g;
 }
 function createStartGate(x,z){
   const g=new THREE.Group();
   const arch=new THREE.Mesh(new THREE.TorusGeometry(2.5,0.25,8,24,Math.PI),new THREE.MeshStandardMaterial({color:0xff9f43,emissive:0xff9f43,emissiveIntensity:0.5}));
   arch.rotation.z=Math.PI;arch.position.y=2.5;g.add(arch);
-  g.add(addFloatingLabel('▶ 게임 시작',0,4.2,0,1));
   g.position.set(x,0,z);g.userData={type:'start',interact:true};scene.add(g);return g;
 }
 function addFloatingLabel(text,x,y,z,scale=1){
@@ -351,8 +347,17 @@ function updateEnemies(dt){
 }
 function updateParticles(dt){particles.forEach(p=>{p.position.y+=p.userData.vy*dt;if(p.position.y>12)p.position.y=0.5})}
 function clearScene(keepPlayer){
-  const remove=[];scene.traverse(o=>{if(o.userData.isMap||o.userData.isEnemy||o.userData.isPlayer||o.userData.isLobbyNPC||o.userData.interact)remove.push(o)});
+  const remove=[];
+  scene.traverse(o=>{
+    if(o.userData.isMap||o.userData.isEnemy||o.userData.isPlayer||o.userData.isLobbyNPC||o.userData.interact)remove.push(o);
+  });
   remove.forEach(o=>{if(o.parent)o.parent.remove(o)});
+  // CSS2D 라벨 DOM 전부 제거 (로비 글자가 게임에 남는 버그 수정)
+  if(labelRenderer&&labelRenderer.domElement){
+    const root=labelRenderer.domElement;
+    while(root.firstChild)root.removeChild(root.firstChild);
+  }
+  document.querySelectorAll('.health-label').forEach(el=>el.remove());
   enemies=[];lobbyObjects=[];particles=[];if(!keepPlayer)player=null;
 }
 function animate(){
